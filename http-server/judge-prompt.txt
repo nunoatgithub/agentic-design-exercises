@@ -1,0 +1,3 @@
+There are different implementations in the llm subfolders, generated from prompt.md. which one is best from a maintainability point of view, by AIs and by humans (separately) ?
+The folder 'judges' is not one of them and you MUST NEVER read from it.
+Write your assessment to folder 'judges', in a file named <your-model-name>.md, but never read from that folder!

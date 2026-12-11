@@ -1,0 +1,19 @@
+# Build a Simple HTTP Server in Java 21
+
+Implement a small HTTP server using Java 21 that:
+
+- Listens on a configurable TCP port.
+- Accepts and processes HTTP GET and POST requests.
+- Reads request headers and request bodies.
+- Supports parameters supplied through URL query strings and POST bodies.
+- Correctly decodes URL-encoded parameters.
+- Returns HTTP responses with status codes, headers and response bodies.
+- Handles malformed requests without crashing.
+
+The server should be reusable by different applications, rather than being tied to a specific endpoint.
+
+Include a small example application and basic automated tests.
+
+Use Java 21 standard libraries only. Do not use external HTTP server frameworks or libraries, nor the JDK's built-in HTTP server (`com.sun.net.httpserver`); implement the HTTP handling yourself.
+
+Keep the implementation simple and self-contained.

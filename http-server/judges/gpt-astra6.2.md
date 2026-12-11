@@ -1,0 +1,31 @@
+# Maintainability assessment
+
+**For humans, choose `opus5.5`. For AI agents making small changes within the original brief, choose `gpt-astra6.2`.** Opus makes it easiest to find the owner of a behavior and review a change in isolation. Astra makes it easiest to read the complete request path and verify an edit with the same checks the project uses over TCP.
+
+I used the repository's [prompt.txt](../prompt.txt) as the brief. The rankings are judgments from code and test inspection. For humans I weighted navigation, explicit contracts, and how easily a failure can be traced to one component. For AI agents I weighted how much code an agent needs to load for a typical edit, which assumptions are visible there, and what feedback it can get from running tests. I assumed ongoing work on a small GET/POST server. I did not measure human or agent task-completion times.
+
+| Implementation | Human rank | AI rank | What most affects the cost of a change |
+|---|---:|---:|---|
+| opus5.5 | 1 | 2 | Parser, URL decoding, routing, and configuration each have a named home. Parser and decoder tests pinpoint regressions. |
+| gpt-astra6.2 | 2 | 1 | The full exchange fits in 227 lines of library code. One set of protocol checks runs against memory streams or TCP. |
+| gpt-sol6.2 | 3 | 3 | Defensive copies give handlers predictable request and response data. Extensive stream tests cover changes, though lifecycle, decoding, and serialization share a 441-line file. |
+| sonnet5.5 | 4 | 4 | Four small library types are easy to navigate. Request construction also performs decoding, and several protocol tests depend on the example application's output. |
+| deepseek-flash-high | 5 | 5 | Strong API documentation and named tests help locate behavior. Persistent connections, a custom input buffer, and pattern routing add contracts to preserve for this brief. |
+| gpt-5.6.terra | 6 | 6 | Separate query and body accessors make the handler API clear. Five socket exchanges provide relatively little feedback about parser or serializer regressions. |
+
+## Why the winners differ
+
+For a human changing how repeated Content-Length fields are handled, Opus has an unusually short path from requirement to code review. The parser's `readBody` owns the decision, and `acceptsRepeatedIdenticalContentLength` names an existing promise to callers. A reviewer can inspect that policy and its neighboring rejection tests without tracing socket handling. The README also maps public types to their responsibilities. One weakness is that `HttpResponse.header` validates input while `headers()` exposes a mutable `Headers` object. A change to header rules therefore needs review across both APIs. [Parser](../opus5.5/src/main/java/httpserver/HttpRequestParser.java) · [Parser tests](../opus5.5/src/test/java/httpserver/HttpRequestParserTest.java) · [Response API](../opus5.5/src/main/java/httpserver/HttpResponse.java) · [README](../opus5.5/README.md)
+
+For an agent changing how repeated query and form values are combined, Astra puts the merge order, decoder, handler contract, and response writer in one file. Its `runChecks(Transport)` already exercises a key that occurs in both sources. An agent can extend that case once, run it with `--memory`, and exercise the identical assertion over TCP where sockets are available. That combination gives Astra the edge over Opus for a small edit spanning several stages of a request. Its tradeoffs are a sequential accept loop and records that expose mutable request collections and body arrays. If the expected work shifted to concurrent serving or independent protocol subsystems, I would choose Opus for agents as well. [Server](../gpt-astra6.2/src/simplehttp/HttpServer.java) · [Shared test cases](../gpt-astra6.2/test/HttpServerTest.java)
+
+## What separates the other four
+
+- **Sol** is the closest alternative to both winners. Its stream tests cover binary bodies, byte lengths, malformed encoding, and the example handler. Its implementation also tracks active sockets and handles interim responses. Those behaviors are tested or explicit in code, but they increase what a maintainer must understand when changing the exchange lifecycle. [Server](../gpt-sol6.2/src/simplehttp/HttpServer.java) · [Tests](../gpt-sol6.2/test/simplehttp/HttpServerTest.java)
+- **Sonnet** keeps the handler interface small and exercises recovery after malformed input. Its GET decoding test also checks the example's greeting punctuation, and another assertion fixes that greeting's byte length at 23. An application copy edit can therefore break checks intended to verify the server. [Request](../sonnet5.5/src/main/java/httpserver/Request.java) · [Tests](../sonnet5.5/src/test/java/httpserver/HttpServerTest.java)
+- **DeepSeek** has dedicated router, decoder, and input classes, plus 30 named tests. Its 574-line server still owns connection reuse, parsing, dispatch, and response writing. With connection reuse, a change to body consumption can affect the *next* request on the socket. That extra reasoning cost matters for the original exercise. [Server](../deepseek-flash-high/src/main/java/httpserver/HttpServer.java) · [Tests](../deepseek-flash-high/src/test/java/httpserver/HttpServerTest.java)
+- **Terra** uses familiar types and gives parsing steps descriptive names. Its tests check status and body through Java assertions, which require the supplied runner's `-ea` flag. Response headers, repeated parameters, and handler failures have no dedicated checks in that suite, leaving more behavior for either maintainer to reconstruct. [Server](../gpt-5.6.terra/src/main/java/simplehttp/SimpleHttpServer.java) · [Tests](../gpt-5.6.terra/src/test/java/simplehttp/SimpleHttpServerTest.java) · [Runner](../gpt-5.6.terra/run-tests.sh)
+
+## Verification
+
+All six implementations, examples, and test sources compiled from scratch with Java 21. Astra's memory suite and Sol's stream suite passed. Opus reported 17 passing checks and DeepSeek reported two before accounting for their socket-dependent failures. The sandbox denied TCP socket creation, and the approval request to run the suites with socket access failed. Full TCP results are unverified for all six. I treated that as a limitation of this review.
